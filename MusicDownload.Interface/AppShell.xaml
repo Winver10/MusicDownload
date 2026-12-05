@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<fs:FsShell
+    x:Class="MusicDownload.AppShell"
+    xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+    xmlns:fs="clr-namespace:FlagstoneUI.Core.Controls;assembly=FlagstoneUI.Core"
+    xmlns:local="clr-namespace:MusicDownload"
+    Title="MusicDownload">
+
+    <ShellContent
+        Title="Download"
+        ContentTemplate="{DataTemplate local:MainPage}"
+        Route="MainPage" />
+
+</fs:FsShell>

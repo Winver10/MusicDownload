@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="MusicDownload.Core/MusicDownload.Core.csproj" />
+  <Project Path="MusicDownload.Interface/MusicDownload.csproj" />
+</Solution>

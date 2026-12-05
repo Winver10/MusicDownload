@@ -1,0 +1,12 @@
+# Build outputs
+bin/
+obj/
+
+# User-specific files
+.vs/
+*.user
+*.suo
+.vscode/
+
+# OS-generated files
+.DS_Store
