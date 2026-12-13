@@ -1,6 +1,11 @@
+using System.Diagnostics;
+using System.Net;
+using System.Net.NetworkInformation;
+using System.Runtime.CompilerServices;
+
 namespace MusicDownload.Core.NetMusicAPI;
 
-public enum QuqlityLevel
+public enum QualityLevel
 {
     Standard,
     Exhigh,
@@ -12,20 +17,23 @@ public enum QuqlityLevel
     JyEffect,
     JyMaster,
     ViVid,
-    Dolby,
+    Dolby
 }
+
+
 
 struct Config
 {
     public string OS = "pc";
     public string Appver = string.Empty;
     public string Osver = string.Empty;
-    public string DeviceID = "puncm!";
+    public string DeviceID = "pyncm!";
 
     public Config() { }
     public readonly Dictionary<string, string> ToDict()
     {
-        return new Dictionary<string, string>() {
+        return new Dictionary<string, string>()
+        {
             ["os"] = OS,
             ["appver"] = Appver,
             ["osver"] = Osver,
@@ -42,8 +50,47 @@ public static class APIConstans
     public const string REFERER = "https://music.163.com";
     public const string SONG_URL_V1 =
         "https://interface3.music.163.com/eapi/song/enhance/player/url/v1";
+    public const string SONG_DETAIL_V3 = "https://interface3.music.163.com/api/v3/song/detail";
     public const string LYRIC_API = "https://interface3.music.163.com/api/song/lyric";
     public const string SEARCH_API = "https://music.163.com/api/cloudsearch/pc";
     public const string PLAYLIST_DETAIL_API = "https://music.163.com/api/v6/playlist/detail";
     public const string ALBUM_DETAIL_API = "https://music.163.com/api/v1/album";
+}
+
+public class WebException : Exception
+{
+    public HttpStatusCode StatusCode { get; }
+    public WebException(string message, HttpStatusCode status) : base(message)
+    {
+        this.StatusCode = status;
+    }
+}
+public struct SongInfo
+{
+    public long ID { get; set; }
+    public string Name { get; set; }
+    public string CoverImgUrl { get; set; }
+    public string Artists { get; set; }
+    public string Album { get; set; }
+}
+
+public class PlaylistInfo
+{
+    public long ID { get; set; }
+    public string Name { get; set; }
+    public string CoverImgUrl { get; set; }
+    public string Creator { get; set; }
+    public int TrackCout { get; set; }
+    public string Description { get; set; }
+    public List<SongInfo> Tracks { get; set; }
+    public PlaylistInfo() { }
+}
+
+static public class ExternalMethods
+{
+    [Conditional("DEBUG")]
+    static public void LogMessage_Debug(string message, [CallerMemberName] string caller = null)
+    {
+        Console.WriteLine($"[{caller}]: {message}");
+    }
 }
