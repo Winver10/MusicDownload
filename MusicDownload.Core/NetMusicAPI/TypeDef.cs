@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Net;
 using System.Net.NetworkInformation;
 using System.Runtime.CompilerServices;
+using System.Text.Json;
 
 namespace MusicDownload.Core.NetMusicAPI;
 
@@ -72,6 +73,7 @@ public struct SongInfo
     public string CoverImgUrl { get; set; }
     public string Artists { get; set; }
     public string Album { get; set; }
+    public SongInfo() { }
 }
 
 public class PlaylistInfo
@@ -93,4 +95,37 @@ static public class ExternalMethods
     {
         Console.WriteLine($"[{caller}]: {message}");
     }
+    static public FileFormat GetFileFormat(this JsonElement type)
+    {
+        switch (type.GetString().ToLower())
+        {
+            case "mp3":
+                {
+                    return FileFormat.mp3;
+                }
+            case "flac":
+                {
+                    return FileFormat.flac;
+                }
+            default:
+                {
+                    throw new Exception("Wrong file format string.");
+                }
+        }
+    }
+}
+
+public enum FileFormat
+{
+    mp3,
+    flac
+}
+
+public struct DownloadUrl
+{
+    public string URL { get; set; }
+    public bool IsFree { get; set; }
+    public uint SizeBytes { get; set; }
+    public string MD5 { get; set; }
+    public FileFormat Format { get; set; }
 }

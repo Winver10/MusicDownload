@@ -1,7 +1,8 @@
 ﻿using MusicDownload.Core.NetMusicAPI;
 
-const long songid = 29812004;/*ECHO - Crusher-P / GUMI*/
 const long playlistid = 17504039844;
+long[] songGroup = { 29812004L, 3404138525L, 1825071525L };
+/*ECHO - Crusher-P/GUMI , 緑青と漣 - なそに et Golden Number*/
 
 var method = new Methods(APIConstans.USER_AGENT, APIConstans.REFERER);
 Dictionary<string, string> cookies = new()
@@ -13,15 +14,29 @@ Dictionary<string, string> cookies = new()
 try
 {
     Console.WriteLine("Song Url Request Start");
-    string urlresult = await method.GetSongURL(songid, QualityLevel.Standard, APIConstans.SONG_URL_V1, cookies);
-    Console.WriteLine(urlresult);
+    List<DownloadUrl> urlresult = await method.GetSongURL(songGroup, QualityLevel.Standard, APIConstans.SONG_URL_V1, cookies);
+    foreach (DownloadUrl url in urlresult)
+    {
+        Console.WriteLine();
+        Console.WriteLine($"Url: {url.URL}");
+        Console.WriteLine($"NeedVip: {(!url.IsFree).ToString()}");
+        Console.WriteLine($"Size: {url.SizeBytes} bytes");
+        Console.WriteLine($"MD5: {url.MD5}");
+        Console.WriteLine($"Format: {url.Format}");
+    }
 
     Console.WriteLine("\n\nSong Detail Request Start");
-    string detailresult = await method.GetSongDetail(songid);
-    Console.WriteLine(detailresult);
+    List<SongInfo> detailresult = await method.GetSongDetail(songGroup);
+    foreach (SongInfo song in detailresult)
+    {
+        Console.WriteLine();
+        Console.WriteLine($"ID: {song.ID}");
+        Console.WriteLine($"Name: {song.Name}");
+        Console.WriteLine($"Artists: {song.Artists}");
+    }
 
     Console.WriteLine("\n\nSong Lyric Request Start");
-    string lyricresult = await method.GetSongLyric(songid, cookies);
+    string lyricresult = await method.GetSongLyric(songGroup[0], cookies);
     Console.WriteLine(lyricresult);
 
     Console.WriteLine("\n\nPlaylist Request Start");
@@ -32,8 +47,18 @@ try
     {
         Console.WriteLine();
         Console.WriteLine($"Track name: {song.Name}");
+        Console.WriteLine($"Track ID: {song.ID}");
         Console.WriteLine($"Track Artists: {song.Artists}");
     }
+
+    /* if (File.Exists("GoldenNumber.mp3"))
+    {
+        File.Delete("GoldenNumber.mp3");
+    }
+    FileStream download = new FileStream("GoldenNumber.mp3", FileMode.CreateNew);
+    await method.Download(urlresult[^1].URL, download);
+    if (download.Length > 0) Console.WriteLine("Success");
+    else Console.WriteLine("Failed."); */
 }
 catch (WebException e)
 {

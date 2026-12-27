@@ -10,3 +10,8 @@ obj/
 
 # OS-generated files
 .DS_Store
+
+# All of the following are generated in testing
+VisualTest/buffer.txt
+VisualTest/GoldenNumber.mp3
+VisualTest/output.txt

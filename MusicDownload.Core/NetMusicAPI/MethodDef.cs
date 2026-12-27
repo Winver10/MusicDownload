@@ -2,6 +2,7 @@ using System.ComponentModel.DataAnnotations;
 using System.Diagnostics;
 using System.Net;
 using System.Net.Http;
+using System.Net.Security;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -42,7 +43,7 @@ public class Methods
             reqCookies[kv.Key] = kv.Value;
         }
         var cookiesHeader = string.Join("; ", reqCookies.Select(kv => $"{kv.Key}={kv.Value}"));
-        var request = new HttpRequestMessage(HttpMethod.Post, URL)
+        using var request = new HttpRequestMessage(HttpMethod.Post, URL)
         {
             Content = new FormUrlEncodedContent(new Dictionary<string, string>()
             {
@@ -65,8 +66,17 @@ public class Methods
         return await response.Content.ReadAsStringAsync();
     }
 
-    public async Task<string> GetSongURL(
-        long songId,
+    public async Task Download(string url, FileStream destFile)
+    {
+        using var audioresponse = await client.GetAsync(url);
+        audioresponse.EnsureSuccessStatusCode();
+
+        Stream audioStream = await audioresponse.Content.ReadAsStreamAsync();
+        await audioStream.CopyToAsync(destFile);
+    }
+
+    public async Task<List<DownloadUrl>> GetSongURL(
+        long[] songId,
         QualityLevel quality,
         string songUrl,
         Dictionary<string, string> cookies
@@ -78,7 +88,7 @@ public class Methods
         };
         Dictionary<string, object> payload = new()
         {
-            ["ids"] = new long[1] { songId },
+            ["ids"] = songId,
             ["level"] = quality.ToString().ToLower(),
             ["encodeType"] = (quality == QualityLevel.Dolby) ? "mp4" : "flac",
             ["header"] = JsonSerializer.Serialize(config)
@@ -88,25 +98,48 @@ public class Methods
 
         string param = await StaticCryptoMethod.EncryptParams(songUrl, payload);
         using var response = await PostRequest(songUrl, param, cookies);
+        response.EnsureSuccessStatusCode();
         if (response.StatusCode != HttpStatusCode.OK) throw new WebException("Failed to fetch song url", response.StatusCode);
 
-        return await response.Content.ReadAsStringAsync();
+        var jsonText = await response.Content.ReadAsStreamAsync();
+        using JsonDocument json = await JsonDocument.ParseAsync(jsonText);
+
+        List<DownloadUrl> result = new();
+        JsonElement trackRoot = json.RootElement.GetProperty("data");
+        foreach (JsonElement node in trackRoot.EnumerateArray())
+        {
+            result.Add(new DownloadUrl()
+            {
+                URL = node.GetProperty("url").GetString(),
+                IsFree = (node.GetProperty("fee").GetInt16() == 0) ? true : false,
+                SizeBytes = node.GetProperty("size").GetUInt32(),
+                MD5 = node.GetProperty("md5").GetString(),
+                Format = node.GetProperty("type").GetFileFormat()
+            });
+        }
+        return result;
     }
-    public async Task<string> GetSongDetail(long songId)
+    public async Task<List<SongInfo>> GetSongDetail(long[] songId)
     {
-        Dictionary<string, long> kvs = new()
+        /* Dictionary<string, long> kvs = new()
         {
             ["id"] = songId,
             ["v"] = 0
         };
-        Dictionary<string, long>[] kvArr = { kvs };
+        Dictionary<string, long>[] kvArr = { kvs }; */
+        var kvArr = songId.Select(id => new Dictionary<string, long>()
+        {
+            ["id"] = id,
+            ["v"] = 0
+        })
+        .ToArray();
         string jsonContent = JsonSerializer.Serialize(kvArr);
         Dictionary<string, string> data = new()
         {
             ["c"] = jsonContent
         };
 
-        var request = new HttpRequestMessage(HttpMethod.Post, APIConstans.SONG_DETAIL_V3)
+        using var request = new HttpRequestMessage(HttpMethod.Post, APIConstans.SONG_DETAIL_V3)
         {
             Content = new FormUrlEncodedContent(data)
         };
@@ -114,7 +147,22 @@ public class Methods
         response.EnsureSuccessStatusCode();
         if (response.StatusCode != HttpStatusCode.OK) throw new WebException("Failed to get song detail", response.StatusCode);
 
-        return await response.Content.ReadAsStringAsync();
+        Stream jsonText = await response.Content.ReadAsStreamAsync();
+        using JsonDocument document = await JsonDocument.ParseAsync(jsonText);
+
+        List<SongInfo> songs = new();
+        foreach (JsonElement node in document.RootElement.GetProperty("songs").EnumerateArray())
+        {
+            songs.Add(new SongInfo()
+            {
+                ID = node.GetProperty("id").GetInt64(),
+                Name = node.GetProperty("name").GetString(),
+                CoverImgUrl = node.GetProperty("al").GetProperty("picUrl").GetString(),
+                Artists = string.Join('/', node.GetProperty("ar").EnumerateArray().Select(al => al.GetProperty("name").GetString())),
+                Album = node.GetProperty("al").GetProperty("name").GetString()
+            });
+        }
+        return songs;
     }
     public async Task<string> GetSongLyric(long songId, Dictionary<string, string> cookies)
     {
@@ -132,12 +180,12 @@ public class Methods
         };
         //string jsonContent = JsonSerializer.Serialize(dataDict);
         // We needn't json content here
-        var request = new HttpRequestMessage(HttpMethod.Post, APIConstans.LYRIC_API)
+        using var request = new HttpRequestMessage(HttpMethod.Post, APIConstans.LYRIC_API)
         {
             Content = new FormUrlEncodedContent(dataDict)
         };
         var cookiesHeader = string.Join(';', cookies.Select(kv => $"{kv.Key}={kv.Value}"));
-        request.Headers.TryAddWithoutValidation("Cookies", cookiesHeader);
+        request.Headers.TryAddWithoutValidation("Cookie", cookiesHeader);
         using var response = await client.SendAsync(request);
         response.EnsureSuccessStatusCode();
         if (response.StatusCode != HttpStatusCode.OK) throw new WebException("Faild to get song lyric", response.StatusCode);
@@ -153,12 +201,12 @@ public class Methods
         };
         //string jsonContent = JsonSerializer.Serialize(dataDict);
         // We needn't json content here
-        var request = new HttpRequestMessage(HttpMethod.Post, APIConstans.PLAYLIST_DETAIL_API)
+        using var request = new HttpRequestMessage(HttpMethod.Post, APIConstans.PLAYLIST_DETAIL_API)
         {
             Content = new FormUrlEncodedContent(dataDict)
         };
         var cookiesHeader = string.Join(';', cookies.Select(kv => $"{kv.Key}={kv.Value}"));
-        request.Headers.TryAddWithoutValidation("Cookies", cookiesHeader);
+        request.Headers.TryAddWithoutValidation("Cookie", cookiesHeader);
         var response = await client.SendAsync(request);
         response.EnsureSuccessStatusCode();
         return response;
@@ -183,23 +231,19 @@ public class Methods
             CoverImgUrl = playlistContent.GetProperty("coverImgUrl").GetString(),
             Creator = playlistContent.GetProperty("creator").GetProperty("nickname").GetString(),
             TrackCout = playlistContent.GetProperty("trackCount").GetInt32(),
-            Description = playlistContent.TryGetProperty("discription", out JsonElement des) && des.ValueKind != JsonValueKind.Null ? des.GetString() : string.Empty
+            Description = playlistContent.TryGetProperty("description", out JsonElement des) && des.ValueKind != JsonValueKind.Null ? des.GetString() : string.Empty
         };
 
-        var tracks = playlistContent.GetProperty("tracks");
         List<SongInfo> songs = new();
+        long[] songIds = playlistContent.GetProperty("trackIds").EnumerateArray().Select(id => id.GetProperty("id").GetInt64()).ToArray();
 
-        foreach (JsonElement track in tracks.EnumerateArray())
+        for (int i = 0, gap = 100; songIds.Length > i; i += gap)
         {
-            songs.Add(new SongInfo()
-            {
-                ID = track.GetProperty("id").GetInt64(),
-                Name = track.GetProperty("name").GetString(),
-                Artists = string.Join('/', track.GetProperty("ar").EnumerateArray().Select(at => at.GetProperty("name").GetString())),
-                Album = track.GetProperty("al").GetProperty("name").GetString(),
-                CoverImgUrl = track.GetProperty("al").GetProperty("picUrl").GetString()
-            });
+            Range range = i..Math.Min(i + gap, songIds.Length);
+            var slice = await this.GetSongDetail(songIds[range]);
+            songs.AddRange(slice);
         }
+
         result.Tracks = songs;
 
         return result;
@@ -209,4 +253,38 @@ public class Methods
         using var r = await GetPlaylistOriginal(i, d);
         return await r.Content.ReadAsStringAsync();
     } */
+    public async Task<List<SongInfo>> SearchMusic(string keyword, Dictionary<string, string> cookies, int limit = 10)
+    {
+        Dictionary<string, string> dataDic = new()
+        {
+            ["s"] = keyword,
+            ["type"] = "1",
+            ["limit"] = limit.ToString()
+        };
+        using var request = new HttpRequestMessage(HttpMethod.Post, APIConstans.SEARCH_API)
+        {
+            Content = new FormUrlEncodedContent(dataDic)
+        };
+        string cookiesHeader = string.Join(';', cookies.Select(kv =>
+        $"{kv.Key}={kv.Value}"));
+        request.Headers.TryAddWithoutValidation("Cookie", cookiesHeader);
+        using var response = await client.SendAsync(request);
+        response.EnsureSuccessStatusCode();
+
+        List<SongInfo> result = new();
+        using JsonDocument document = await JsonDocument.ParseAsync(await response.Content.ReadAsStreamAsync());
+        foreach (JsonElement node in
+        document.RootElement.GetProperty("result").GetProperty("songs").EnumerateArray())
+        {
+            result.Add(new SongInfo()
+            {
+                ID = node.GetProperty("id").GetInt64(),
+                Name = node.GetProperty("name").GetString(),
+                Artists = string.Join('/', node.GetProperty("ar").EnumerateArray().Select(ar => ar.GetProperty("name").GetString()).ToArray()),
+                Album = node.GetProperty("al").GetProperty("name").GetString(),
+                CoverImgUrl = node.GetProperty("al").GetProperty("picUrl").GetString()
+            });
+        }
+        return result;
+    }
 }
